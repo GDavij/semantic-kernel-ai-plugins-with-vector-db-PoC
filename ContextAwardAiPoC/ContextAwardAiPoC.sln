@@ -36,6 +36,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Core.Rag.Maf.Tests", "Core.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Eval.LmStudio", "Eval.LmStudio\Eval.LmStudio.csproj", "{E1834D2A-DAE8-483A-A7F7-641B0CAD1A6B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Infra.Stores.IntegrationTests", "Infra.Stores.IntegrationTests\Infra.Stores.IntegrationTests.csproj", "{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -262,6 +264,18 @@ Global
 		{E1834D2A-DAE8-483A-A7F7-641B0CAD1A6B}.Release|x64.Build.0 = Release|Any CPU
 		{E1834D2A-DAE8-483A-A7F7-641B0CAD1A6B}.Release|x86.ActiveCfg = Release|Any CPU
 		{E1834D2A-DAE8-483A-A7F7-641B0CAD1A6B}.Release|x86.Build.0 = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|x64.Build.0 = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Debug|x86.Build.0 = Debug|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|x64.ActiveCfg = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|x64.Build.0 = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|x86.ActiveCfg = Release|Any CPU
+		{D9465E59-7027-4C0B-89F4-9F1C9286A7C9}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

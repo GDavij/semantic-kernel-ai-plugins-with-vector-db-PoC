@@ -21,7 +21,7 @@ services:
       CLUSTER_HOSTNAME: node1
     ports: ["18080:8080", "15051:50051"]
   redis:
-    image: docker.io/redis/redis-stack-server:7.4.0-v3
+    image: docker.io/library/redis:8.8.5
     ports: ["16379:6379"]
   otel-collector:
     image: docker.io/otel/opentelemetry-collector-contrib:0.116.1
