@@ -43,6 +43,7 @@ if (singleShot)
 {
     var response = await agent.RunAsync(prompt);
     Console.WriteLine($"AI Response: {response}");
+    Console.Out.Flush();
     return;
 }
 

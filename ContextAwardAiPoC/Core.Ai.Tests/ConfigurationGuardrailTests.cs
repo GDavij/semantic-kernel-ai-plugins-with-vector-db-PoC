@@ -10,11 +10,12 @@ using Xunit;
 
 namespace Core.Ai.Tests;
 
-public class ConfigurationGuardrailTests
+public sealed class ConfigurationGuardrailTests
 {
     [Fact]
-    public void GetOrThrowValueForKey_ReturnsConfiguredValue()
+    public void GetOrThrowValueForKey_ShouldReturnConfiguredValue_WhenKeyExists()
     {
+        // Arrange
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -22,41 +23,48 @@ public class ConfigurationGuardrailTests
             })
             .Build();
 
+        // Act
         var value = config.GetOrThrowValueForKey<string>(LmStudioRequirements.ModelId);
 
+        // Assert
         Assert.Equal("local-model", value);
     }
 
     [Fact]
-    public void GetOrThrowValueForKey_ThrowsKeyNotFound_WhenKeyMissing()
+    public void GetOrThrowValueForKey_ShouldThrowKeyNotFound_WhenKeyIsMissing()
     {
+        // Arrange
         var config = new ConfigurationBuilder().Build();
 
+        // Act
         var ex = Assert.Throws<KeyNotFoundException>(
             () => config.GetOrThrowValueForKey<string>(WeaviateRequirements.DatabaseUrl));
 
+        // Assert
         Assert.Contains(WeaviateRequirements.DatabaseUrl, ex.Message);
     }
 
     [Fact]
-    public void AddSelfHostedCoreAi_ThrowsNotImplemented_WhenSelfHostedIsFalse()
+    public void AddSelfHostedCoreAi_ShouldThrowNotImplemented_WhenSelfHostedIsFalse()
     {
+        // Arrange
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 [LmStudioRequirements.IsSelfHosted] = "false"
             })
             .Build();
-
         var services = new ServiceCollection();
 
+        // Act & Assert
         Assert.Throws<NotImplementedException>(() =>
             services.AddSelfHostedCoreAi(config, NullLogger<ConfigurationGuardrailTests>.Instance));
     }
 
     [Fact]
-    public void AddSelfHostedCoreAi_RegistersAgentAndChatClientOffline_WhenRequiredKeysExist()
+    public void AddSelfHostedCoreAi_ShouldRegisterAgentAndChatClientOffline_WhenRequiredKeysExist()
     {
+        // Arrange
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
@@ -66,14 +74,15 @@ public class ConfigurationGuardrailTests
                 [WeaviateRequirements.DatabaseUrl] = "http://127.0.0.1:8080"
             })
             .Build();
-
         var services = new ServiceCollection();
-        services.AddSelfHostedCoreAi(config, NullLogger<ConfigurationGuardrailTests>.Instance);
 
+        // Act
+        services.AddSelfHostedCoreAi(config, NullLogger<ConfigurationGuardrailTests>.Instance);
         using var provider = services.BuildServiceProvider();
         var chatClient = provider.GetService<IChatClient>();
         var agent = provider.GetService<AIAgent>();
 
+        // Assert
         Assert.NotNull(chatClient);
         Assert.NotNull(agent);
         Assert.Equal("ContextAwardAgent", agent!.Name);

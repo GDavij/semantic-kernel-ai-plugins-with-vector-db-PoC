@@ -4,7 +4,7 @@ using Microsoft.Extensions.AI;
 
 namespace TaskManager.Helper.Plugins;
 
-public class TaskManagerPlugin
+public sealed class TaskManagerPlugin
 {
     private readonly IVectorStoreMemory _vectorStore;
 

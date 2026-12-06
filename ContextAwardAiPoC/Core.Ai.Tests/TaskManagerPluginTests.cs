@@ -6,7 +6,7 @@ using TaskModel = TaskManager.Helper.Models.Task;
 
 namespace Core.Ai.Tests;
 
-public class TaskManagerPluginTests
+public sealed class TaskManagerPluginTests
 {
     private sealed class InMemoryVectorStore : IVectorStoreMemory
     {
@@ -63,18 +63,23 @@ public class TaskManagerPluginTests
     }
 
     [Fact]
-    public void TaskManagerPlugin_ExposesAddTaskAITool()
+    public void TaskManagerPlugin_ShouldExposeAddTaskAITool_WhenConvertedToAITool()
     {
+        // Arrange
         var plugin = new TaskManagerPlugin(new InMemoryVectorStore());
+
+        // Act
         var tool = plugin.AsAITool();
 
+        // Assert
         Assert.IsAssignableFrom<AIFunction>(tool);
         Assert.Equal("add_task", tool.Name);
     }
 
     [Fact]
-    public async Task AddTaskAsync_PersistsTaskToVectorMemory_AndIsSearchable()
+    public async Task AddTaskAsync_ShouldPersistAndBeSearchable_WhenVectorStoreSucceeds()
     {
+        // Arrange
         var store = new InMemoryVectorStore();
         var plugin = new TaskManagerPlugin(store);
         var task = new TaskModel
@@ -85,9 +90,11 @@ public class TaskManagerPluginTests
             Status = false
         };
 
+        // Act
         var added = await plugin.AddTaskAsync(task);
         var searchResults = (await store.Search<TaskModel>("Agent Framework", topK: 5)).ToList();
 
+        // Assert
         Assert.NotNull(added);
         Assert.Equal(task.Id, added!.Id);
         Assert.Single(searchResults);
@@ -95,8 +102,9 @@ public class TaskManagerPluginTests
     }
 
     [Fact]
-    public async Task AddTaskAsync_ReturnsNull_WhenVectorStoreThrows()
+    public async Task AddTaskAsync_ShouldReturnNull_WhenVectorStoreThrows()
     {
+        // Arrange
         var plugin = new TaskManagerPlugin(new FailingVectorStore());
         var task = new TaskModel
         {
@@ -106,8 +114,10 @@ public class TaskManagerPluginTests
             Status = false
         };
 
+        // Act
         var result = await plugin.AddTaskAsync(task);
 
+        // Assert
         Assert.Null(result);
     }
 }
