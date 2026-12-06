@@ -1,0 +1,119 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [rescue/showcase-poc]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ContextAwardAiPoC
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore ContextAwardAiPoC.sln
+      - name: Build (warnings as errors)
+        run: dotnet build ContextAwardAiPoC.sln --no-restore -c Release -warnaserror
+      - name: Offline tests with coverage
+        run: >
+          dotnet test ContextAwardAiPoC.sln --no-build -c Release
+          --collect:"XPlat Code Coverage" --results-directory ./TestResults
+          --logger "trx;LogFileName=tests.trx"
+      - name: Vulnerability audit (direct and transitive)
+        shell: bash
+        run: |
+          dotnet list ContextAwardAiPoC.sln package --vulnerable --include-transitive 2>&1 | tee vulnerabilities.txt
+          if grep -q "has the following vulnerable packages" vulnerabilities.txt; then
+            echo "::error::Vulnerable NuGet packages found"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-and-coverage
+          path: |
+            ContextAwardAiPoC/TestResults/**
+            ContextAwardAiPoC/vulnerabilities.txt
+          retention-days: 14
+
+  # Tier 2: real databases as service containers, small reproducible run. Latency is informational only.
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build-test
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: bench
+          POSTGRES_PASSWORD: bench-local-only
+          POSTGRES_DB: bench
+        ports: ["15432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U bench" --health-interval 5s --health-timeout 5s --health-retries 10
+      qdrant:
+        image: qdrant/qdrant:v1.15.0
+        ports: ["16333:6333"]
+      weaviate:
+        image: semitechnologies/weaviate:1.31.1
+        env:
+          AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+          PERSISTENCE_DATA_PATH: /var/lib/weaviate
+          DEFAULT_VECTORIZER_MODULE: none
+          CLUSTER_HOSTNAME: node1
+        ports: ["18080:8080"]
+      redis:
+        image: redis/redis-stack-server:7.4.0-v3
+        ports: ["16379:6379"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Wait for stores
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:18080/v1/.well-known/ready && curl -sf http://localhost:16333/collections >/dev/null && break
+            sleep 2
+          done
+      - name: Run benchmark (warm-up and repetitions are explicit; no thresholds)
+        env:
+          BENCH_OUTPUT: ${{ github.workspace }}/benchmark-results
+          BENCH_REPETITIONS: "5"
+          BENCH_WARMUP: "20"
+        run: dotnet run -c Release --project ContextAwardAiPoC/Benchmark.Runner
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '### Vector store benchmark (Tier 2, informational)'
+            echo 'Shared runner: latency is indicative only. Correctness columns (leaks, supersede) are the meaningful signals.'
+            cat benchmark-results/report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: benchmark-report
+          path: benchmark-results/**
+          retention-days: 14

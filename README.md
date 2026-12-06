@@ -55,3 +55,32 @@ dotnet test ContextAwardAiPoC.sln --no-build
 ### 3. Optional Vector Store & Telemetry Containers
 
 [`ContextAwardAiPoC/docker-compose.infra.yml`](ContextAwardAiPoC/docker-compose.infra.yml) defines optional Weaviate and OpenTelemetry collector services for local integration testing.
+
+## RAG Workflows and Vector Store Benchmark
+
+`Core.Rag` defines a store-agnostic retrieval contract (`IKnowledgeStore`) and five deterministic workflows: scoped hybrid retrieval, bounded context assembly with citations, proposal validation with a human-approval gate and audit receipt, incremental ingestion with versioning and superseding, and append-only ambiguity resolution. Authorization (`TenantId`, `ProjectId`, `UserId`, document types, status, access scope) is applied by every store before ranking; vector similarity is never an authorization source.
+
+Evidence is reported in separate tiers and never summed:
+
+| Tier | What | How to run |
+|---|---|---|
+| 1 | Offline, deterministic unit tests (no containers, no network) | `dotnet test ContextAwardAiPoC/ContextAwardAiPoC.sln` |
+| 2 | Same golden dataset against PostgreSQL+pgvector, Qdrant, Weaviate and Redis Stack | see below |
+| 3 | Optional LLM-based evaluation against a local OpenAI-compatible server | not implemented yet |
+
+### Run the Tier 2 benchmark
+
+```bash
+podman compose -f docker-compose.benchmark.yml up -d      # or: docker compose ...
+cd ContextAwardAiPoC
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:14317 \
+  dotnet run -c Release --project Benchmark.Runner            # optional arg: pgvector,qdrant,weaviate,redis
+```
+
+The runner writes `report.json` and `report.md` (default `benchmark-results/`; override with `BENCH_OUTPUT`). Parameters: `BENCH_TENANTS`, `BENCH_DOCS_PER_TOPIC`, `BENCH_WARMUP`, `BENCH_REPETITIONS`, `BENCH_TOPK`. A reference result is in `docs/benchmark/report.md`.
+
+- Grafana: http://localhost:13000 (dashboard "Vector store comparison", anonymous viewer)
+- Jaeger: http://localhost:16686 (spans `rag.ingest`, `rag.retrieve`, `rag.filter`)
+- Prometheus: http://localhost:19090
+
+Limitations: the dataset is synthetic and the embedder is a deterministic hashing embedder, so recall/MRR values mostly validate filtering and plumbing, not semantic quality. Ingestion throughput is dominated by each adapter's write path (per-document writes with different durability/consistency settings) and is not a tuned bulk-load comparison. Latency was measured on a shared developer machine with other containers running; treat it as indicative. Implemented adapters use REST (Qdrant, Weaviate) and the official drivers for PostgreSQL and Redis. Not yet implemented: PostgreSQL canonical state/RLS project, Testcontainers-based integration tests, Microsoft Agent Framework workflow wrappers, Tier 3.
