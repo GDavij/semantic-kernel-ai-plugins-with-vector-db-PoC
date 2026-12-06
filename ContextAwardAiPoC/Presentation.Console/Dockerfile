@@ -7,7 +7,7 @@ RUN dotnet publish \
            -o publish \
            /console-publishing/Presentation.Console/Presentation.Console.csproj
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0-alpine@sha256:7518aaad9e4328001518006a7e8b3fcf6ce8f8816355574f7264c1fa0a0ce188 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:116e9caba2b281671b9157a5ca8d1171ec0868b5cd00272500ab13a6dc384a48 AS runtime
 WORKDIR /console-app
 COPY --from=build /console-publishing/publish .
 
