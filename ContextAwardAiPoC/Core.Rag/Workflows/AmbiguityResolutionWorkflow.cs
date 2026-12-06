@@ -3,11 +3,23 @@ using Core.Rag.Domain;
 namespace Core.Rag.Workflows;
 
 /// <summary>Workflow 5: ambiguity detection and append-only resolution with corrections.</summary>
-public sealed class AmbiguityResolutionWorkflow(TimeProvider timeProvider, double tieMargin = 0.05)
+public sealed class AmbiguityResolutionWorkflow(TimeProvider timeProvider, double tieMargin = 0.05, Func<string>? eventIdFactory = null)
 {
+    private readonly object _gate = new();
+    private readonly Func<string> _eventIdFactory = eventIdFactory ?? (() => Guid.CreateVersion7().ToString());
     private readonly List<AmbiguityResolutionEvent> _events = [];
 
-    public IReadOnlyList<AmbiguityResolutionEvent> History => _events.AsReadOnly();
+    /// <summary>Snapshot of the append-only history.</summary>
+    public IReadOnlyList<AmbiguityResolutionEvent> History
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _events];
+            }
+        }
+    }
 
     public Ambiguity? Detect(string subjectId, IReadOnlyList<RetrievalResult> results)
     {
@@ -35,22 +47,33 @@ public sealed class AmbiguityResolutionWorkflow(TimeProvider timeProvider, doubl
 
     public AmbiguityResolutionEvent Correct(string eventId, string resolution, string resolvedBy)
     {
-        var original = _events.FirstOrDefault(e => e.EventId == eventId)
-            ?? throw new InvalidOperationException($"Event '{eventId}' does not exist.");
-        return Append(original.SubjectId, resolution, resolvedBy, eventId);
+        AmbiguityResolutionEvent? original;
+        lock (_gate)
+        {
+            original = _events.FirstOrDefault(e => e.EventId == eventId);
+        }
+
+        return original is null
+            ? throw new InvalidOperationException($"Event '{eventId}' does not exist.")
+            : Append(original.SubjectId, resolution, resolvedBy, eventId);
     }
 
     public AmbiguityResolutionEvent? CurrentResolution(string subjectId)
     {
-        var corrected = _events.Where(e => e.CorrectsEventId is not null).Select(e => e.CorrectsEventId!).ToHashSet();
-        return _events.LastOrDefault(e => e.SubjectId == subjectId && !corrected.Contains(e.EventId));
+        var snapshot = History;
+        var corrected = snapshot.Where(e => e.CorrectsEventId is not null).Select(e => e.CorrectsEventId!).ToHashSet();
+        return snapshot.LastOrDefault(e => e.SubjectId == subjectId && !corrected.Contains(e.EventId));
     }
 
     private AmbiguityResolutionEvent Append(string subjectId, string resolution, string resolvedBy, string? correctsEventId)
     {
         var resolutionEvent = new AmbiguityResolutionEvent(
-            Guid.CreateVersion7().ToString(), subjectId, resolution, resolvedBy, correctsEventId, timeProvider.GetUtcNow());
-        _events.Add(resolutionEvent);
+            _eventIdFactory(), subjectId, resolution, resolvedBy, correctsEventId, timeProvider.GetUtcNow());
+        lock (_gate)
+        {
+            _events.Add(resolutionEvent);
+        }
+
         return resolutionEvent;
     }
 }

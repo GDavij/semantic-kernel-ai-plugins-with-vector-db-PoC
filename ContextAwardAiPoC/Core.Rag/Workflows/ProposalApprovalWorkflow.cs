@@ -47,16 +47,40 @@ public sealed class ProposalPolicyValidator(int maxBodyLength = 2000)
 /// <summary>Append-only audit log of receipts.</summary>
 public sealed class AuditLog
 {
+    private readonly object _gate = new();
     private readonly List<AuditReceipt> _receipts = [];
 
-    public IReadOnlyList<AuditReceipt> Receipts => _receipts.AsReadOnly();
+    /// <summary>Snapshot of the receipts recorded so far (safe to enumerate while other threads append).</summary>
+    public IReadOnlyList<AuditReceipt> Receipts
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _receipts];
+            }
+        }
+    }
 
-    public void Append(AuditReceipt receipt) => _receipts.Add(receipt);
+    public void Append(AuditReceipt receipt)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+        lock (_gate)
+        {
+            _receipts.Add(receipt);
+        }
+    }
 }
 
 /// <summary>Workflow 3: proposal -> deterministic validation -> human approval gate -> immutable receipt.</summary>
-public sealed class ProposalApprovalWorkflow(ProposalPolicyValidator validator, AuditLog auditLog, TimeProvider timeProvider)
+public sealed class ProposalApprovalWorkflow(
+    ProposalPolicyValidator validator,
+    AuditLog auditLog,
+    TimeProvider timeProvider,
+    Func<string>? receiptIdFactory = null)
 {
+    private readonly Func<string> _receiptIdFactory = receiptIdFactory ?? (() => Guid.CreateVersion7().ToString());
+
     public AuditReceipt Run(ProposalArtifact proposal, ContextAssembly context, ApprovalDecision? humanDecision, string actor)
     {
         ArgumentNullException.ThrowIfNull(proposal);
@@ -72,7 +96,7 @@ public sealed class ProposalApprovalWorkflow(ProposalPolicyValidator validator, 
         };
 
         var receipt = new AuditReceipt(
-            ReceiptId: Guid.CreateVersion7().ToString(),
+            ReceiptId: _receiptIdFactory(),
             ProposalId: proposal.ProposalId,
             ProposalHash: Hash(proposal),
             PolicyPassed: validation.Passed,
