@@ -11,4 +11,7 @@ FROM mcr.microsoft.com/dotnet/runtime:10.0@sha256:116e9caba2b281671b9157a5ca8d11
 WORKDIR /console-app
 COPY --from=build /console-publishing/publish .
 
+# Run as the non-root user that the .NET base images define ($APP_UID).
+USER $APP_UID
+
 ENTRYPOINT [ "dotnet", "Presentation.Console.dll" ]

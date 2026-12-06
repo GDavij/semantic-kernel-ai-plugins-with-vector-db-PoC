@@ -8,5 +8,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:446dbac5f41166b69462c29c109999b
 WORKDIR /app
 COPY --from=build /app/publish .
 
+# Run as the non-root user that the .NET base images define ($APP_UID).
+USER $APP_UID
+
 EXPOSE 443
 ENTRYPOINT ["dotnet", "Presentation.RealTime.dll"]

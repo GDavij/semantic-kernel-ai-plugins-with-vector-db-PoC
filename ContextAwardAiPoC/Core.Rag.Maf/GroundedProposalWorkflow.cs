@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Core.Rag.Domain;
 using Core.Rag.Workflows;
 using Infra.Observability;
@@ -45,6 +47,16 @@ public sealed class ContextAssemblyExecutor(ContextAssemblyWorkflow assembly) : 
             assembly.Assemble(message.Results, message.Request.MaxContextCharacters, message.Request.MinScore)));
 }
 
+/// <summary>Stable, process-independent identifiers (string.GetHashCode is randomized per process in .NET).</summary>
+public static class ProposalIdentity
+{
+    public static string For(string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return $"proposal-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(query)))[..16].ToLowerInvariant()}";
+    }
+}
+
 /// <summary>Step 3a: deterministic, evidence-only drafting. A model-based drafter can replace this executor without changing the contracts.</summary>
 public sealed class ProposalDraftingExecutor() : Executor<AssembledContext, DraftedProposal>("draft")
 {
@@ -53,7 +65,7 @@ public sealed class ProposalDraftingExecutor() : Executor<AssembledContext, Draf
         var evidence = message.Assembly.Included;
         var body = string.Join(" ", evidence.Select(r => $"[{r.Chunk.DocumentId}@v{r.Chunk.Version}#{r.Chunk.ChunkIndex}] {r.Chunk.Text}"));
         var proposal = new ProposalArtifact(
-            ProposalId: $"proposal-{Math.Abs(message.Request.Query.GetHashCode(StringComparison.Ordinal))}",
+            ProposalId: ProposalIdentity.For(message.Request.Query),
             Title: $"Answer for: {message.Request.Query}",
             Body: body,
             EvidenceChunkIds: evidence.Select(r => r.Chunk.ChunkId).ToArray());
@@ -87,12 +99,12 @@ public sealed class GroundedProposalWorkflow
 {
     private readonly Workflow _workflow;
 
-    public GroundedProposalWorkflow(IKnowledgeStore store, IEmbedder embedder, AuditLog auditLog, TimeProvider timeProvider)
+    public GroundedProposalWorkflow(IKnowledgeStore store, IEmbedder embedder, AuditLog auditLog, TimeProvider timeProvider, Func<string>? receiptIdFactory = null)
     {
         var retrieve = new RetrievalExecutor(new ScopedRetrievalWorkflow(store, embedder));
         var assemble = new ContextAssemblyExecutor(new ContextAssemblyWorkflow());
         var draft = new ProposalDraftingExecutor();
-        var approve = new PolicyApprovalExecutor(new ProposalApprovalWorkflow(new ProposalPolicyValidator(), auditLog, timeProvider));
+        var approve = new PolicyApprovalExecutor(new ProposalApprovalWorkflow(new ProposalPolicyValidator(), auditLog, timeProvider, receiptIdFactory));
         var refuse = new RefusalExecutor();
 
         _workflow = new WorkflowBuilder(retrieve)
@@ -101,6 +113,8 @@ public sealed class GroundedProposalWorkflow
             .AddEdge<AssembledContext>(assemble, refuse, condition: message => message is { Assembly.Refused: true })
             .AddEdge(draft, approve)
             .WithOutputFrom(approve, refuse)
+            .WithName("grounded-proposal")
+            .WithOpenTelemetry(activitySource: RagTelemetry.Source)
             .Build();
     }
 

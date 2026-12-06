@@ -24,10 +24,10 @@ jobs:
       run:
         working-directory: ContextAwardAiPoC
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore ContextAwardAiPoC.sln
@@ -39,6 +39,10 @@ jobs:
           --filter "Category!=Integration"
           --collect:"XPlat Code Coverage" --results-directory ./TestResults
           --logger "trx;LogFileName=tests.trx"
+      - name: Agent Framework scenario steps (offline, deterministic)
+        env:
+          BENCH_OUTPUT: ${{ github.workspace }}/scenario-results
+        run: dotnet run --no-build -c Release --project Benchmark.Runner -- ""
       - name: Vulnerability audit (direct and transitive)
         shell: bash
         run: |
@@ -47,13 +51,14 @@ jobs:
             echo "::error::Vulnerable NuGet packages found"
             exit 1
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: test-and-coverage
           path: |
             ContextAwardAiPoC/TestResults/**
             ContextAwardAiPoC/vulnerabilities.txt
+            scenario-results/**
           retention-days: 14
 
   docker-build:
@@ -65,7 +70,7 @@ jobs:
       matrix:
         dockerfile: [Presentation.Console, Presentation.RealTime]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Set lowercase image tag
@@ -73,7 +78,7 @@ jobs:
       - name: Build image (no push)
         run: docker build -t "${{ env.IMAGE_TAG }}" -f ContextAwardAiPoC/${{ matrix.dockerfile }}/Dockerfile ContextAwardAiPoC
       - name: Scan image with Trivy (fixable HIGH/CRITICAL)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE_TAG }}
           format: table
@@ -82,7 +87,7 @@ jobs:
           vuln-type: os,library
           severity: HIGH,CRITICAL
           exit-code: "1"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: trivy-${{ matrix.dockerfile }}
@@ -96,10 +101,10 @@ jobs:
     timeout-minutes: 30
     needs: build-test
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       - run: dotnet restore ContextAwardAiPoC/Infra.Stores.IntegrationTests
@@ -110,7 +115,7 @@ jobs:
           dotnet test ContextAwardAiPoC/Infra.Stores.IntegrationTests --no-build -c Release
           --collect:"XPlat Code Coverage" --results-directory ./TestResults-integration
           --logger "trx;LogFileName=integration.trx"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: integration-test-results
@@ -125,12 +130,77 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/dependency-review-action@v5
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+
+  codeql:
+    # CodeQL for C#. Dart is not part of this repository; there is no other language to analyze.
+    name: CodeQL (csharp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          languages: csharp
+          build-mode: none
+      - uses: github/codeql-action/analyze@e274593ecfcbcdc39c8f034978d84614cebcb71d # v4.39.5
+        with:
+          category: /language:csharp
+
+  gitleaks:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  trivy-config:
+    # Dockerfiles and compose files (IaC/misconfiguration) plus repository dependencies; blocking on HIGH/CRITICAL.
+    name: Config and dependency scan (Trivy)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+          output: trivy-fs-report.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-fs-report
+          path: trivy-fs-report.txt
+          if-no-files-found: warn
+          retention-days: 14
 
   # Tier 2: real databases as service containers, small reproducible run. Latency is informational only.
   benchmark:
@@ -159,13 +229,13 @@ jobs:
           CLUSTER_HOSTNAME: node1
         ports: ["18080:8080"]
       redis:
-        image: redis:8.8.5
+        image: redis:8.8.5@sha256:fa50141efeffa53830c4fa892dbc1569c1eab16810b1787b736daf7f65238440
         ports: ["16379:6379"]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
       - name: Wait for stores
@@ -188,7 +258,7 @@ jobs:
             echo 'Shared runner: latency is indicative only. Correctness columns (leaks, supersede) are the meaningful signals.'
             cat benchmark-results/report.md
           } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: benchmark-report

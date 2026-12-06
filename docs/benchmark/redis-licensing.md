@@ -9,10 +9,10 @@ Checked on 2026-12-06 against the vendor's licensing page (https://redis.io/lega
 
 ## Decision
 - Replace `redis-stack-server` with the official `redis:8.8.5` image in the benchmark compose file, the CI service container and the Testcontainers fixture.
-- Use the image unmodified, for local benchmarking and CI only; nothing is redistributed or offered as a service. The AGPLv3 option is the one assumed here; the repository owner must confirm it before the repository is presented publicly.
+- Use the image unmodified, for local benchmarking and CI only; nothing is redistributed or offered as a service. The AGPLv3 option was **accepted by the repository owner on 2026-12-06** (vendor source: https://redis.io/legal/licenses/; Redis 8+ is offered under RSALv2, SSPLv1 or AGPLv3). Status: decided.
 - The Redis adapter did not change: the same `FT.CREATE` / `FT.SEARCH` KNN calls work on Redis 8 (see `report-redis8.md`: 0 tenant leaks, 0 private leaks, supersede consistent, Recall@K, Precision@K and MRR = 1.0 on the synthetic dataset).
 - Alternative considered: `valkey/valkey-bundle` (BSD-3-Clause, valkey-search). It is a different engine and would need its own adapter validation, so it is not part of this comparison.
 
 ## Limits
-- Image layers were not vulnerability-scanned (no scanner on the host); the CI image scan ticket covers this. The tag is pinned, the digest is not.
+- Image layers were not vulnerability-scanned (no scanner on the host); the CI image scan ticket covers this. The image is pinned by tag and by digest (`redis:8.8.5@sha256:fa50141efeffa53830c4fa892dbc1569c1eab16810b1787b736daf7f65238440`, the multi-arch index digest, resolved on 2026-12-06) in the compose file, the CI service container and the Testcontainers fixture.
 - `report.md` still holds the original reference run with Redis Stack 7.4; `report-redis8.md` is a single-store re-run, not a full four-store re-run.
