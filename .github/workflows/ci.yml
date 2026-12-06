@@ -84,7 +84,10 @@ jobs:
           retention-days: 14
 
   dependency-review:
+    # Temporary: the review API answers 403 while the dependency graph is disabled for this repository
+    # (repository setting, owner action). Remove continue-on-error once it is enabled and the step is green.
     if: github.event_name == 'pull_request'
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
