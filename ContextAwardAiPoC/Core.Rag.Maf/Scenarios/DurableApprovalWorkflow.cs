@@ -160,49 +160,18 @@ public sealed class DurableApprovalWorkflow(
             : throw new InvalidOperationException("The resumed workflow paused again without a decision.");
     }
 
-    private async Task<DurableApprovalOutcome> DrainAsync(StreamingRun run, ApprovalResponse? response, CancellationToken cancellationToken)
+    private static async Task<DurableApprovalOutcome> DrainAsync(StreamingRun run, ApprovalResponse? response, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        CheckpointInfo? last = null;
-        ApprovalRequest? pending = null;
-        GroundedProposalResult? result = null;
-
-        await foreach (var workflowEvent in run.WatchStreamAsync(blockOnPendingRequest: response is not null, cancellationToken))
-        {
-            switch (workflowEvent)
-            {
-                case SuperStepCompletedEvent step when step.CompletionInfo?.Checkpoint is { } checkpoint:
-                    last = checkpoint;
-                    using (var saved = RagTelemetry.Source.StartActivity("checkpoint.saved"))
-                    {
-                        saved?.SetTag("checkpoint_id", checkpoint.CheckpointId);
-                    }
-
-                    break;
-                case RequestInfoEvent requestInfo when requestInfo.Request.TryGetDataAs<ApprovalRequest>(out var request):
-                    pending = request;
-                    if (response is not null)
-                    {
-                        await run.SendResponseAsync(requestInfo.Request.CreateResponse(response));
-                    }
-
-                    break;
-                case WorkflowOutputEvent output when output.Data is GroundedProposalResult data:
-                    result = data;
-                    break;
-                case WorkflowErrorEvent error:
-                    throw new InvalidOperationException($"Workflow failed: {error.Data}");
-            }
-        }
-
+        var drained = await HumanLoopDrain.RunAsync<ApprovalRequest, ApprovalResponse, GroundedProposalResult>(run, response, cancellationToken);
         RagTelemetry.WorkflowDuration.Record(Stopwatch.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>("scenario", "approval-durable"));
-        if (result is not null)
+        if (drained.Result is not null)
         {
-            return new ApprovalCompleted(result);
+            return new ApprovalCompleted(drained.Result);
         }
 
-        return pending is not null && last is not null
-            ? new AwaitingApproval(last, pending)
+        return drained.Pending is not null && drained.Checkpoint is not null
+            ? new AwaitingApproval(drained.Checkpoint, drained.Pending)
             : throw new InvalidOperationException("Workflow ended without output or a pending approval.");
     }
 }
