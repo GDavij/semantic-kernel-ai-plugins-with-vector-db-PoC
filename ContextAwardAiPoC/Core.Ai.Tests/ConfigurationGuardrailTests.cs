@@ -1,10 +1,11 @@
 using Core.Ai;
 using Core.Ai.Constants;
 using Core.Ai.Extensions;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.SemanticKernel;
 using Xunit;
 
 namespace Core.Ai.Tests;
@@ -17,13 +18,13 @@ public class ConfigurationGuardrailTests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [OllamaRequirements.OllamaModelId] = "llama3.2"
+                [LmStudioRequirements.ModelId] = "local-model"
             })
             .Build();
 
-        var value = config.GetOrThrowValueForKey<string>(OllamaRequirements.OllamaModelId);
+        var value = config.GetOrThrowValueForKey<string>(LmStudioRequirements.ModelId);
 
-        Assert.Equal("llama3.2", value);
+        Assert.Equal("local-model", value);
     }
 
     [Fact]
@@ -43,7 +44,7 @@ public class ConfigurationGuardrailTests
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [OllamaRequirements.IsSelfHosted] = "false"
+                [LmStudioRequirements.IsSelfHosted] = "false"
             })
             .Build();
 
@@ -54,14 +55,14 @@ public class ConfigurationGuardrailTests
     }
 
     [Fact]
-    public void AddSelfHostedCoreAi_RegistersKernelOffline_WhenRequiredKeysExist()
+    public void AddSelfHostedCoreAi_RegistersAgentAndChatClientOffline_WhenRequiredKeysExist()
     {
         var config = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                [OllamaRequirements.IsSelfHosted] = "true",
-                [OllamaRequirements.OllamaModelId] = "llama3.2",
-                [OllamaRequirements.ServiceEndpoint] = "http://127.0.0.1:11434",
+                [LmStudioRequirements.IsSelfHosted] = "true",
+                [LmStudioRequirements.ModelId] = "local-model",
+                [LmStudioRequirements.ServiceEndpoint] = "http://127.0.0.1:1234/v1",
                 [WeaviateRequirements.DatabaseUrl] = "http://127.0.0.1:8080"
             })
             .Build();
@@ -70,10 +71,11 @@ public class ConfigurationGuardrailTests
         services.AddSelfHostedCoreAi(config, NullLogger<ConfigurationGuardrailTests>.Instance);
 
         using var provider = services.BuildServiceProvider();
-        var kernel = provider.GetService<Kernel>();
-        var plugins = provider.GetService<KernelPluginCollection>();
+        var chatClient = provider.GetService<IChatClient>();
+        var agent = provider.GetService<AIAgent>();
 
-        Assert.NotNull(kernel);
-        Assert.NotNull(plugins);
+        Assert.NotNull(chatClient);
+        Assert.NotNull(agent);
+        Assert.Equal("ContextAwardAgent", agent!.Name);
     }
 }

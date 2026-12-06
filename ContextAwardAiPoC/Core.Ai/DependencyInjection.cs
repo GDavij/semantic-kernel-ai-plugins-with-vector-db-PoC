@@ -1,69 +1,68 @@
-using System.Diagnostics.CodeAnalysis;
+using System.ClientModel;
 using Core.Ai.Constants;
 using Core.Ai.Extensions;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
-using Microsoft.SemanticKernel;
-using OllamaSharp;
+using OpenAI;
+using OpenAI.Chat;
 
 namespace Core.Ai;
 
 public static class DependencyInjection
 {
-    [Experimental("SKEXP0070")]
-    public static IServiceCollection AddSelfHostedCoreAi<T>(this IServiceCollection services,
-        IConfiguration configuration, ILogger<T> logger)
+    public static IServiceCollection AddSelfHostedCoreAi<T>(
+        this IServiceCollection services,
+        IConfiguration configuration,
+        ILogger<T> logger)
     {
-        if (configuration.GetOrThrowValueForKey<bool>(OllamaRequirements.IsSelfHosted) is false)
+        if (configuration.GetOrThrowValueForKey<bool>(LmStudioRequirements.IsSelfHosted) is false)
         {
             logger.LogError(
-                "Self-hosted Ollama is not enabled in the configuration. Please set 'IsSelfHosted' to true if self hosted gonna be used.");
-            throw new NotImplementedException("Only self-hosted Ollama is supported at this time.");
+                "Self-hosted LM Studio is not enabled in the configuration. Set 'IsSelfHosted' to true.");
+            throw new NotImplementedException("Only self-hosted LM Studio is supported at this time.");
         }
 
-        logger.LogInformation("Verifying Ollama configuration...");
-        var modelId = configuration.GetOrThrowValueForKey<string>(OllamaRequirements.OllamaModelId);
+        logger.LogInformation("Verifying LM Studio configuration...");
+        var modelId = configuration.GetOrThrowValueForKey<string>(LmStudioRequirements.ModelId);
+        var endpoint = configuration.GetOrThrowValueForKey<string>(LmStudioRequirements.ServiceEndpoint);
+        var apiKey = configuration.GetValue<string>(LmStudioRequirements.ApiKey);
+        var credentialKey = string.IsNullOrWhiteSpace(apiKey) ? "lm-studio" : apiKey;
 
-        logger.LogInformation("Using Ollama model: {ModelId}", modelId);
-        var endpoint = configuration.GetOrThrowValueForKey<string>(OllamaRequirements.ServiceEndpoint);
+        // Validate Weaviate URL requirement early.
+        _ = configuration.GetOrThrowValueForKey<string>(WeaviateRequirements.DatabaseUrl);
 
-        logger.LogInformation("Using Ollama service endpoint: {Endpoint}", endpoint);
+        logger.LogInformation("Configuring Microsoft Agent Framework with LM Studio model {ModelId} at {Endpoint}", modelId, endpoint);
 
-        services.AddOllamaChatCompletion(modelId, new Uri(endpoint));
-
-        var weaviateUrl = configuration.GetOrThrowValueForKey<string>(WeaviateRequirements.DatabaseUrl);
-
-        services.BuildPlugins();
-
-        services.AddTransient(sp => BuildKernel(sp));
-
-        logger.LogInformation("Ollama kernel has been successfully configured and added to the service collection.");
-
-        return services;
-    }
-
-    private static IServiceCollection BuildPlugins(this IServiceCollection services)
-    {
-        // Register PostOfficePlugin with DI so ILogger<PostOfficePlugin> is resolved
-        services.AddTransient(sp =>
+        services.AddSingleton(sp =>
         {
-            KernelPluginCollection plugins = [];
+            var client = new OpenAIClient(
+                new ApiKeyCredential(credentialKey),
+                new OpenAIClientOptions { Endpoint = new Uri(endpoint) });
 
+            return client.GetChatClient(modelId);
+        });
 
-            return plugins;
+        services.AddSingleton<IChatClient>(sp =>
+            sp.GetRequiredService<ChatClient>().AsIChatClient());
+
+        services.AddTransient<AIAgent>(sp =>
+        {
+            var chatClient = sp.GetRequiredService<ChatClient>();
+            var tools = sp.GetServices<AITool>().ToList();
+            var loggerFactory = sp.GetService<ILoggerFactory>();
+
+            return chatClient.AsAIAgent(
+                instructions: "You are a helpful assistant that can manage tasks using the available tools.",
+                name: "ContextAwardAgent",
+                description: "Context-aware assistant backed by Microsoft Agent Framework and LM Studio.",
+                tools: tools.Count > 0 ? tools : null,
+                loggerFactory: loggerFactory,
+                services: sp);
         });
 
         return services;
-    }
-
-    private static Kernel BuildKernel(IServiceProvider serviceProvider)
-    {
-        var plugins = serviceProvider.GetService<KernelPluginCollection>();
-
-        var kernel = new Kernel(serviceProvider, plugins);
-
-        return kernel;
     }
 }

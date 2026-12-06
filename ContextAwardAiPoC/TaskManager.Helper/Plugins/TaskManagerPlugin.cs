@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using Core.Ai.Contracts;
-using Microsoft.SemanticKernel;
+using Microsoft.Extensions.AI;
 
 namespace TaskManager.Helper.Plugins;
 
@@ -12,19 +12,25 @@ public class TaskManagerPlugin
     {
         _vectorStore = vectorStore;
     }
-    
-    [KernelFunction("add_task")]
+
     [Description("This function adds a new task to the memory.")]
-    public async Task<Models.Task?> AddTaskAsync([Description("This is a task with an Id, Name, Description and Done Properties")] Models.Task task)
+    public async Task<Models.Task?> AddTaskAsync(
+        [Description("This is a task with an Id, Name, Description and Done Properties")] Models.Task task)
     {
         try
         {
             await _vectorStore.AddAsync(task);
             return task;
         }
-        catch (Exception e)
+        catch (Exception)
         {
             return null;
         }
     }
+
+    public AITool AsAITool() =>
+        AIFunctionFactory.Create(
+            AddTaskAsync,
+            name: "add_task",
+            description: "Adds a new task to vector memory.");
 }
