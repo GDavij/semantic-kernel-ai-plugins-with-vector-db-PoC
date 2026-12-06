@@ -7,7 +7,7 @@ receivers:
 exporters:
   grafana:
     endpoint: "http://localhost:3000"
-    
+
 services:
   pipelines:
     traces:

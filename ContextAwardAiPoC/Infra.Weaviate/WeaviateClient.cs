@@ -12,7 +12,7 @@ public class WeaviateClient : IVectorStoreMemory
     private readonly global::Weaviate.Grpc.Protocol.V1.Weaviate.WeaviateClient _dbClient;
     private readonly ICurrentTenant _currentTenant;
     private readonly ILogger<WeaviateClient> _logger;
-    
+
     public WeaviateClient(global::Weaviate.Grpc.Protocol.V1.Weaviate.WeaviateClient dbClient, ICurrentTenant currentTenant, ILogger<WeaviateClient> logger)
     {
         _dbClient = dbClient;

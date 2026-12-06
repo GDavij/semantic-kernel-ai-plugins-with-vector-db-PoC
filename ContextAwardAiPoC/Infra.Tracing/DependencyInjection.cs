@@ -12,16 +12,16 @@ namespace Infra.OpenTelemetry;
 public static class DependencyInjection
 {
     private const string ServiceName = "context-aware-ai-poc";
-    private static TracerProvider TracerProvider;
+    private static TracerProvider? TracerProvider;
 
-    private static MeterProvider MeterProvider;
-    
+    private static MeterProvider? MeterProvider;
+
     public static ILoggingBuilder ConfigureTracingWithOpenTelemetryProvider(
         this ILoggingBuilder loggingBuilder)
     {
         BuildTraceProvider();
         BuildMeterProvider();
-        
+
         loggingBuilder.AddOpenTelemetry(cfg =>
         {
             cfg.AddConsoleExporter()
@@ -50,7 +50,7 @@ public static class DependencyInjection
 
     private static void DisposeTraceProvider(this IHost host)
     {
-        MeterProvider.Dispose();
-        TracerProvider.Dispose();
+        MeterProvider?.Dispose();
+        TracerProvider?.Dispose();
     }
 }

@@ -13,7 +13,7 @@ services:
     container_name: vector-store-weaviate
     hostname: vector-store-weaviate
     image: 'semitechnologies/weaviate:1.31.1'
-    networks: 
+    networks:
       - ollama-network
     volumes:
       - weaviate_data:/var/lib/weaviate
@@ -23,19 +23,19 @@ services:
       PERSISTENCE_DATA_PATH: '/var/lib/weaviate'
       ENABLE_API_BASED_MODULES: 'true'
       CLUSTER_HOSTNAME: 'vector-store-weaviate'
-  
+
   ollama:
     container_name: ollama_sematic_kernel_api
     hostname: ollama-semantic-kernel-api
     image: ollama/ollama:latest
-    networks: 
+    networks:
       - ollama-network
     devices:
       - /dev/kfd
       - /dev/dri
     volumes:
       - /var/lib/docker/volumes/ollama/_data:/root/.ollama # Used this path hardcoded since, I already use ollama volume on my machine and by default it is created in docker lib path
-  
+
   open-telemetry-collector:
     image: otel/opentelemetry-collector
     networks:
@@ -43,4 +43,3 @@ services:
     command: ["--config=/etc/otel-collector-config.yaml"]
     volumes:
       - ./otel-config.yaml:/etc/otel-collector-config.yaml
-

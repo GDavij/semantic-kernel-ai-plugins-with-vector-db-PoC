@@ -11,12 +11,12 @@ services:
       dockerfile: ./Presentation.Console/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: 'development'
-    networks: 
+    networks:
       - ollama-network
     depends_on:
       - vector-store-weaviate
       - ollama
-    
+
   presentation-realtime:
     container_name: presentation-realtime
     build:
@@ -26,7 +26,7 @@ services:
       - 8081:443
     environment:
       ASPNETCORE_ENVIRONMENT: 'development'
-    networks: 
+    networks:
       - ollama-network
     depends_on:
       - vector-store-weaviate
