@@ -79,7 +79,9 @@ jobs:
         run: docker build -f ContextAwardAiPoC/${{ matrix.dockerfile }}/Dockerfile ContextAwardAiPoC
 
   dependency-review:
+    # Non-blocking: the API answers 403 until the dependency graph is enabled for the repository.
     if: github.event_name == 'pull_request'
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
