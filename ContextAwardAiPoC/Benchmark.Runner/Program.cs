@@ -19,14 +19,18 @@ using var telemetry = RagTelemetry.StartExporters("rag-benchmark", endpoint is n
 var dataset = GoldenDatasetFactory.Create(options.Tenants, options.DocumentsPerTopic);
 var embedder = new DeterministicEmbedder();
 var reports = new List<StoreReport>();
+var liveStores = new Dictionary<string, IKnowledgeStore>(StringComparer.Ordinal);
+var disposables = new List<IAsyncDisposable>();
 
-foreach (var name in options.Stores)
+foreach (var name in options.Stores.Where(n => n.Length > 0))
 {
     try
     {
         var (store, dispose) = await StoreFactory.CreateAsync(name, options, CancellationToken.None);
-        await using var _ = dispose;
-        reports.Add(await StoreBenchmark.RunAsync(name, new InstrumentedKnowledgeStore(store, name), embedder, dataset, options));
+        disposables.Add(dispose);
+        var instrumented = new InstrumentedKnowledgeStore(store, name);
+        reports.Add(await StoreBenchmark.RunAsync(name, instrumented, embedder, dataset, options));
+        liveStores[name] = instrumented;
     }
     catch (Exception e)
     {
@@ -35,12 +39,20 @@ foreach (var name in options.Stores)
     }
 }
 
+// MEM-213: Agent Framework scenario steps. Deterministic and offline except the federated step, which reuses the live adapters.
+var scenarios = options.RunScenarios ? await ScenarioBenchmark.RunAsync(liveStores) : [];
+foreach (var disposable in disposables)
+{
+    await disposable.DisposeAsync();
+}
+
 var report = new BenchmarkReport(
     Tier: "tier2-deterministic-integration",
     Note: "Deterministic embedder and synthetic dataset; no LLM quality is included or summed. Shared hardware: values are indicative.",
     Environment: new { Runtime = Environment.Version.ToString(), Os = System.Runtime.InteropServices.RuntimeInformation.OSDescription, Cpus = Environment.ProcessorCount },
     Parameters: options,
-    Stores: reports);
+    Stores: reports,
+    Scenarios: scenarios);
 
 Directory.CreateDirectory(options.OutputDirectory);
 await File.WriteAllTextAsync(Path.Combine(options.OutputDirectory, "report.json"),
@@ -48,13 +60,13 @@ await File.WriteAllTextAsync(Path.Combine(options.OutputDirectory, "report.json"
 var markdown = MarkdownReport.Render(report);
 await File.WriteAllTextAsync(Path.Combine(options.OutputDirectory, "report.md"), markdown);
 Console.WriteLine(markdown);
-return reports.Any(r => r.Error is not null) ? 1 : 0;
+return reports.Any(r => r.Error is not null) || scenarios.Any(r => !r.Passed) ? 1 : 0;
 
 namespace Benchmark.Runner
 {
     public sealed record BenchmarkOptions(
         IReadOnlyList<string> Stores, int Tenants, int DocumentsPerTopic, int Warmup, int Repetitions, int TopK,
-        string OutputDirectory, string PostgresConnection, string QdrantUrl, string WeaviateUrl, string RedisConnection)
+        string OutputDirectory, string PostgresConnection, string QdrantUrl, string WeaviateUrl, string RedisConnection, bool RunScenarios = true)
     {
         public static BenchmarkOptions FromEnvironment(string[] args)
         {
@@ -66,7 +78,8 @@ namespace Benchmark.Runner
                 Env("BENCH_OUTPUT", "benchmark-results"),
                 Env("BENCH_PG", "Host=localhost;Port=15432;Username=bench;Password=bench-local-only;Database=bench"),
                 Env("BENCH_QDRANT", "http://localhost:16333/"), Env("BENCH_WEAVIATE", "http://localhost:18080/"),
-                Env("BENCH_REDIS", "localhost:16379"));
+                Env("BENCH_REDIS", "localhost:16379"),
+                !string.Equals(Env("BENCH_SCENARIOS", "true"), "false", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -81,7 +94,7 @@ namespace Benchmark.Runner
             new(store, error, 0, 0, 0, 0, null, null, 0, 0, 0, 0, 0, false);
     }
 
-    public sealed record BenchmarkReport(string Tier, string Note, object Environment, BenchmarkOptions Parameters, IReadOnlyList<StoreReport> Stores);
+    public sealed record BenchmarkReport(string Tier, string Note, object Environment, BenchmarkOptions Parameters, IReadOnlyList<StoreReport> Stores, IReadOnlyList<ScenarioReport> Scenarios);
 
     public static class StoreFactory
     {
@@ -259,6 +272,17 @@ namespace Benchmark.Runner
 
                 string L(LatencyStats? l) => l is null ? "-" : $"{l.P50Ms:F2}/{l.P95Ms:F2}/{l.P99Ms:F2}";
                 sb.AppendLine($"| {s.Store} | {s.IngestDocsPerSecond:F1} | {s.IngestChunksPerSecond:F1} | {L(s.VectorOnly)} | {L(s.ScopedHybrid)} | {s.RecallAtK:F3} | {s.PrecisionAtK:F3} | {s.Mrr:F3} | {s.TenantLeaks} | {s.PrivateLeaks} | {s.SupersedeVisibilityConsistent} |");
+            }
+
+            if (report.Scenarios.Count > 0)
+            {
+                sb.AppendLine().AppendLine("## Agent Framework scenarios (MEM-213, deterministic, offline)").AppendLine();
+                sb.AppendLine("| scenario | passed | ms | metrics |").AppendLine("|---|---|---|---|");
+                foreach (var s in report.Scenarios)
+                {
+                    var metrics = s.Error is not null ? $"ERROR: {s.Error.Replace('|', '/')}" : string.Join(", ", s.Metrics.Select(m => $"{m.Key}={m.Value.Replace('|', '/')}"));
+                    sb.AppendLine($"| {s.Scenario} | {s.Passed} | {s.DurationMs:F0} | {metrics} |");
+                }
             }
 
             return sb.ToString();

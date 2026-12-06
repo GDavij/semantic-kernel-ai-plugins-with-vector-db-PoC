@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Core.Rag\Core.Rag.csproj" />
+    <ProjectReference Include="..\Core.Rag.Maf\Core.Rag.Maf.csproj" />
     <ProjectReference Include="..\Infra.Stores\Infra.Stores.csproj" />
     <ProjectReference Include="..\Infra.Observability\Infra.Observability.csproj" />
   </ItemGroup>

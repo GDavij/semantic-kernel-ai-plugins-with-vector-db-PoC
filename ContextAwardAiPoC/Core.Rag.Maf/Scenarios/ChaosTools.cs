@@ -27,8 +27,8 @@ public sealed class FaultInjectingKnowledgeStore(IKnowledgeStore inner, Func<int
         inner.DeleteByTenantAsync(tenantId, cancellationToken);
 }
 
-/// <summary>Embedding service that fails transiently for the first N calls, or hangs until cancelled.</summary>
-public sealed class FlakyEmbeddingService(IEmbedder embedder, int failFirstCalls = 0, bool hang = false) : IEmbeddingService
+/// <summary>Embedding service that fails transiently for the first N calls (or when <c>failWhen</c> says so), or hangs until cancelled.</summary>
+public sealed class FlakyEmbeddingService(IEmbedder embedder, int failFirstCalls = 0, bool hang = false, Func<int, bool>? failWhen = null) : IEmbeddingService
 {
     private int _calls;
 
@@ -42,6 +42,6 @@ public sealed class FlakyEmbeddingService(IEmbedder embedder, int failFirstCalls
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
 
-        return call <= failFirstCalls ? throw new TransientEmbeddingException($"Injected transient failure on call {call}.") : embedder.Embed(text);
+        return call <= failFirstCalls || failWhen?.Invoke(call) == true ? throw new TransientEmbeddingException($"Injected transient failure on call {call}.") : embedder.Embed(text);
     }
 }
