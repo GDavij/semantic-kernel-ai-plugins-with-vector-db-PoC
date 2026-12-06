@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /ContextAwardAiPoC
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /ContextAwardAiPoC/Presentation.Console
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /ContextAwardAiPoC/Presentation.RealTime
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
