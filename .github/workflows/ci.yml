@@ -56,6 +56,21 @@ jobs:
             ContextAwardAiPoC/vulnerabilities.txt
           retention-days: 14
 
+  docker-build:
+    # Proves the container images still build on .NET 10. Layers are not vulnerability-scanned here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        dockerfile: [Presentation.Console, Presentation.RealTime]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build image (no push)
+        run: docker build -f ContextAwardAiPoC/${{ matrix.dockerfile }}/Dockerfile ContextAwardAiPoC
+
   # Tier 2 (automated): contract tests of the four stores, each against a real container started by Testcontainers.
   integration:
     runs-on: ubuntu-latest
