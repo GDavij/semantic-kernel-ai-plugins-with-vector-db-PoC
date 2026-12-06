@@ -57,7 +57,7 @@ jobs:
           retention-days: 14
 
   docker-build:
-    # Proves the container images still build on .NET 10. Layers are not vulnerability-scanned here.
+    # Proves the container images build on .NET 10 and scans layers for fixable HIGH/CRITICAL vulnerabilities.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -68,8 +68,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Set lowercase image tag
+        run: echo "IMAGE_TAG=local/${GITHUB_RUN_ID}-$(echo '${{ matrix.dockerfile }}' | tr '[:upper:]' '[:lower:]'):ci" >> "$GITHUB_ENV"
       - name: Build image (no push)
-        run: docker build -f ContextAwardAiPoC/${{ matrix.dockerfile }}/Dockerfile ContextAwardAiPoC
+        run: docker build -t "${{ env.IMAGE_TAG }}" -f ContextAwardAiPoC/${{ matrix.dockerfile }}/Dockerfile ContextAwardAiPoC
+      - name: Scan image with Trivy (fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE_TAG }}
+          format: table
+          output: trivy-report.txt
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trivy-${{ matrix.dockerfile }}
+          path: trivy-report.txt
+          if-no-files-found: warn
+          retention-days: 14
 
   # Tier 2 (automated): contract tests of the four stores, each against a real container started by Testcontainers.
   integration:
