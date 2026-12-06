@@ -1,0 +1,14 @@
+{
+  "Tier": "tier3-local-embedding-eval",
+  "Note": "Six paraphrase queries over six single-chunk documents. Small and illustrative; not comparable with Tier 1/2 and not a general quality claim.",
+  "Model": "text-embedding-nomic-embed-text-v1.5",
+  "TopK": 4,
+  "Baseline": {
+    "Recall": 1,
+    "Mrr": 0.3333333333333333
+  },
+  "Remote": {
+    "Recall": 1,
+    "Mrr": 1
+  }
+}

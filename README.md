@@ -60,13 +60,29 @@ dotnet test ContextAwardAiPoC.sln --no-build
 
 `Core.Rag` defines a store-agnostic retrieval contract (`IKnowledgeStore`) and five deterministic workflows: scoped hybrid retrieval, bounded context assembly with citations, proposal validation with a human-approval gate and audit receipt, incremental ingestion with versioning and superseding, and append-only ambiguity resolution. Authorization (`TenantId`, `ProjectId`, `UserId`, document types, status, access scope) is applied by every store before ranking; vector similarity is never an authorization source.
 
-Evidence is reported in separate tiers and never summed:
+### Projects
+
+| Project | Role |
+|---|---|
+| `Core.Rag` | Contracts, deterministic 768-d embedder, golden dataset, the five workflows, in-memory reference store |
+| `Core.Rag.Maf` | Microsoft Agent Framework workflow (`WorkflowBuilder`, typed executors): retrieve -> assemble -> draft -> policy/approval, with a refusal branch. Emits `workflow.run` and `policy.validate` spans |
+| `Infra.Canonical.PostgreSql` | Authoritative state (documents, audit receipts, ambiguity events). Row-level security keyed by `app.tenant_id`, forced for the table owner; receipts and events are append-only (privileges and triggers) |
+| `Infra.Stores` | Adapters: PostgreSQL + pgvector, Qdrant (REST), Weaviate (REST/GraphQL), Redis (RediSearch) |
+| `Infra.Observability` | ActivitySource/Meter, OTLP export, instrumented store decorator |
+| `Benchmark.Runner` | Tier 2 benchmark, writes `report.json` and `report.md` |
+| `Eval.LmStudio` | Tier 3 optional local evaluation |
+
+Vector stores are derived indexes. Whether a user may see a document is decided by the canonical PostgreSQL state and by the same filter snapshot applied in every store; a store is never trusted to widen access.
+
+### Evidence tiers (never summed)
 
 | Tier | What | How to run |
 |---|---|---|
-| 1 | Offline, deterministic unit tests (no containers, no network) | `dotnet test ContextAwardAiPoC/ContextAwardAiPoC.sln` |
-| 2 | Same golden dataset against PostgreSQL+pgvector, Qdrant, Weaviate and Redis Stack | see below |
-| 3 | Optional LLM-based evaluation against a local OpenAI-compatible server | not implemented yet |
+| 1 | Offline, deterministic tests: workflows, MAF workflow, isolation, supersede, approval gate | `dotnet test ContextAwardAiPoC/ContextAwardAiPoC.sln` (canonical tests need a container runtime or `CANONICAL_TEST_ADMIN_CONNECTION`) |
+| 2 | Same golden dataset against PostgreSQL+pgvector, Qdrant, Weaviate and Redis | see below |
+| 3 | Optional local evaluation with real embeddings from an OpenAI-compatible server (LM Studio) | `dotnet run -c Release --project ContextAwardAiPoC/Eval.LmStudio` |
+
+Tier 3 is local-only and not part of CI because it needs a running model server and models that are not available on hosted runners. It embeds six single-chunk documents and six paraphrase queries (no shared keywords) and compares vector-only retrieval with the deterministic hashing embedder. A reference run is in `docs/benchmark/tier3.json` (hashing MRR 0.33 vs `text-embedding-nomic-embed-text-v1.5` MRR 1.00 on this tiny set). It is illustrative, not a general quality claim.
 
 ### Run the Tier 2 benchmark
 
@@ -79,8 +95,16 @@ OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:14317 \
 
 The runner writes `report.json` and `report.md` (default `benchmark-results/`; override with `BENCH_OUTPUT`). Parameters: `BENCH_TENANTS`, `BENCH_DOCS_PER_TOPIC`, `BENCH_WARMUP`, `BENCH_REPETITIONS`, `BENCH_TOPK`. A reference result is in `docs/benchmark/report.md`.
 
+### Observability
+
+Traces and metrics are exported over OTLP to the collector in the compose stack, which forwards traces to Jaeger and exposes metrics to Prometheus. The Grafana dashboard `benchmark/grafana/dashboards/store-comparison.json` is provisioned automatically and compares the stores side by side.
+
 - Grafana: http://localhost:13000 (dashboard "Vector store comparison", anonymous viewer)
-- Jaeger: http://localhost:16686 (spans `rag.ingest`, `rag.retrieve`, `rag.filter`)
+- Jaeger: http://localhost:16686 (spans `workflow.run`, `rag.retrieve`, `rag.retrieve.step`, `rag.filter`, `rag.ingest`, `policy.validate`)
 - Prometheus: http://localhost:19090
 
-Limitations: the dataset is synthetic and the embedder is a deterministic hashing embedder, so recall/MRR values mostly validate filtering and plumbing, not semantic quality. Ingestion throughput is dominated by each adapter's write path (per-document writes with different durability/consistency settings) and is not a tuned bulk-load comparison. Latency was measured on a shared developer machine with other containers running; treat it as indicative. Implemented adapters use REST (Qdrant, Weaviate) and the official drivers for PostgreSQL and Redis. Not yet implemented: PostgreSQL canonical state/RLS project, Testcontainers-based integration tests, Microsoft Agent Framework workflow wrappers, Tier 3.
+Metrics: `rag.query.duration`, `rag.ingestion.duration`, `rag.workflow.duration` (histograms), `rag.tenant.leak.checks`, plus counters for tokens, estimated cost and validation outcomes that are declared for model-backed workflows (the deterministic workflows do not produce tokens).
+
+### Limitations
+
+The dataset is synthetic and the Tier 2 embedder is a deterministic hashing embedder, so recall/MRR values mostly validate filtering and plumbing, not semantic quality. Ingestion throughput is dominated by each adapter's write path (per-document writes with different durability settings) and is not a tuned bulk-load comparison. Latency was measured on a shared machine; treat it as indicative. The Redis adapter runs against `redis-stack-server` (RSALv2/SSPLv1 licensed); see the license note in the pull request before redistributing images.
