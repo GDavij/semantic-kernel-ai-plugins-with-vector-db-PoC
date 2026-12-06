@@ -37,7 +37,7 @@ internal static class Readiness
     }
 }
 
-// Images are pinned by tag here and by tag in the benchmark compose; digests are recorded in docs/benchmark.
+// Images are pinned by tag here and in the benchmark compose, not by digest (see docs/benchmark/redis-licensing.md).
 public sealed class PgVectorFixture : IAsyncLifetime, IStoreFixture
 {
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("pgvector/pgvector:pg17")

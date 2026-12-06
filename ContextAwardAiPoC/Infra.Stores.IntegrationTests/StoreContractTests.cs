@@ -22,7 +22,7 @@ public abstract class StoreContractTests(IStoreFixture fixture)
     private static Task FlushAsync() => Task.Delay(TimeSpan.FromMilliseconds(500));
 
     [Fact]
-    public async Task ScopedRetrieval_NeverCrossesTenantOrProjectBoundaries()
+    public async Task ScopedRetrieval_ShouldNeverCrossTenantOrProjectBoundaries_WhenSearchingAcrossTenants()
     {
         var store = await fixture.CreateStoreAsync();
         var dataset = GoldenDatasetFactory.Create(tenants: 2, documentsPerTopic: 3);
@@ -49,7 +49,7 @@ public abstract class StoreContractTests(IStoreFixture fixture)
     }
 
     [Fact]
-    public async Task ScopedRetrieval_FindsRelevantDocumentsOnTheGoldenDataset()
+    public async Task ScopedRetrieval_ShouldFindRelevantDocuments_WhenQueryingTheGoldenDataset()
     {
         var store = await fixture.CreateStoreAsync();
         var dataset = GoldenDatasetFactory.Create(tenants: 2, documentsPerTopic: 3);
@@ -77,7 +77,7 @@ public abstract class StoreContractTests(IStoreFixture fixture)
     }
 
     [Fact]
-    public async Task PrivateScope_IsInvisibleToOtherUsers()
+    public async Task PrivateScope_ShouldBeInvisible_WhenSearchedByAnotherUser()
     {
         var store = await fixture.CreateStoreAsync();
         var ingestion = new IncrementalIngestionWorkflow(store, Embedder);
@@ -97,7 +97,7 @@ public abstract class StoreContractTests(IStoreFixture fixture)
     }
 
     [Fact]
-    public async Task NewDocumentVersion_SupersedesThePreviousOne()
+    public async Task NewDocumentVersion_ShouldSupersedeThePreviousOne_WhenIngestedForTheSameDocument()
     {
         var store = await fixture.CreateStoreAsync();
         var ingestion = new IncrementalIngestionWorkflow(store, Embedder);
@@ -118,7 +118,7 @@ public abstract class StoreContractTests(IStoreFixture fixture)
     }
 
     [Fact]
-    public async Task DeleteByTenant_RemovesOnlyThatTenant()
+    public async Task DeleteByTenant_ShouldRemoveOnlyThatTenant_WhenOtherTenantsHoldData()
     {
         var store = await fixture.CreateStoreAsync();
         var ingestion = new IncrementalIngestionWorkflow(store, Embedder);
