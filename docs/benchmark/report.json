@@ -1,0 +1,125 @@
+{
+  "Tier": "tier2-deterministic-integration",
+  "Note": "Deterministic embedder and synthetic dataset; no LLM quality is included or summed. Shared hardware: values are indicative.",
+  "Environment": {
+    "Runtime": "10.0.14",
+    "Os": "Arch Linux",
+    "Cpus": 12
+  },
+  "Parameters": {
+    "Stores": [
+      "pgvector",
+      "qdrant",
+      "weaviate",
+      "redis"
+    ],
+    "Tenants": 3,
+    "DocumentsPerTopic": 25,
+    "Warmup": 20,
+    "Repetitions": 5,
+    "TopK": 10,
+    "OutputDirectory": "../docs/benchmark",
+    "PostgresConnection": "Host=localhost;Port=15432;Username=bench;Password=bench-local-only;Database=bench",
+    "QdrantUrl": "http://localhost:16333/",
+    "WeaviateUrl": "http://localhost:18080/",
+    "RedisConnection": "localhost:16379"
+  },
+  "Stores": [
+    {
+      "Store": "pgvector",
+      "Error": null,
+      "Documents": 600,
+      "Chunks": 600,
+      "IngestDocsPerSecond": 25.603762428509015,
+      "IngestChunksPerSecond": 25.603762428509015,
+      "VectorOnly": {
+        "P50Ms": 3.6551,
+        "P95Ms": 4.95,
+        "P99Ms": 6.6455
+      },
+      "ScopedHybrid": {
+        "P50Ms": 3.7994,
+        "P95Ms": 4.5817,
+        "P99Ms": 4.8914
+      },
+      "RecallAtK": 1,
+      "PrecisionAtK": 1,
+      "Mrr": 1,
+      "TenantLeaks": 0,
+      "PrivateLeaks": 0,
+      "SupersedeVisibilityConsistent": true
+    },
+    {
+      "Store": "qdrant",
+      "Error": null,
+      "Documents": 600,
+      "Chunks": 600,
+      "IngestDocsPerSecond": 10.601690142292474,
+      "IngestChunksPerSecond": 10.601690142292474,
+      "VectorOnly": {
+        "P50Ms": 4.5255,
+        "P95Ms": 6.1991,
+        "P99Ms": 7.3332
+      },
+      "ScopedHybrid": {
+        "P50Ms": 4.8132,
+        "P95Ms": 6.7454,
+        "P99Ms": 7.5243
+      },
+      "RecallAtK": 1,
+      "PrecisionAtK": 1,
+      "Mrr": 1,
+      "TenantLeaks": 0,
+      "PrivateLeaks": 0,
+      "SupersedeVisibilityConsistent": true
+    },
+    {
+      "Store": "weaviate",
+      "Error": null,
+      "Documents": 600,
+      "Chunks": 600,
+      "IngestDocsPerSecond": 822.115679075087,
+      "IngestChunksPerSecond": 822.115679075087,
+      "VectorOnly": {
+        "P50Ms": 6.6663,
+        "P95Ms": 9.5928,
+        "P99Ms": 12.1676
+      },
+      "ScopedHybrid": {
+        "P50Ms": 6.4338,
+        "P95Ms": 8.9831,
+        "P99Ms": 9.5938
+      },
+      "RecallAtK": 1,
+      "PrecisionAtK": 1,
+      "Mrr": 1,
+      "TenantLeaks": 0,
+      "PrivateLeaks": 0,
+      "SupersedeVisibilityConsistent": true
+    },
+    {
+      "Store": "redis",
+      "Error": null,
+      "Documents": 600,
+      "Chunks": 600,
+      "IngestDocsPerSecond": 4695.713830677255,
+      "IngestChunksPerSecond": 4695.713830677255,
+      "VectorOnly": {
+        "P50Ms": 2.0529,
+        "P95Ms": 2.8245,
+        "P99Ms": 4.1194
+      },
+      "ScopedHybrid": {
+        "P50Ms": 1.7433,
+        "P95Ms": 2.2496,
+        "P99Ms": 2.3933
+      },
+      "RecallAtK": 1,
+      "PrecisionAtK": 1,
+      "Mrr": 1,
+      "TenantLeaks": 0,
+      "PrivateLeaks": 0,
+      "SupersedeVisibilityConsistent": true
+    }
+  ]
+}

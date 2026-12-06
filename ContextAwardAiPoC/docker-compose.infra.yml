@@ -27,7 +27,7 @@ services:
   ollama:
     container_name: ollama_sematic_kernel_api
     hostname: ollama-semantic-kernel-api
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.21@sha256:8079c3b9ed3c128e1eb2f5f59157f5ad895b7050eb8a9fcd4c06f496b282c3fd
     networks:
       - ollama-network
     devices:
@@ -37,7 +37,7 @@ services:
       - /var/lib/docker/volumes/ollama/_data:/root/.ollama # Used this path hardcoded since, I already use ollama volume on my machine and by default it is created in docker lib path
 
   open-telemetry-collector:
-    image: otel/opentelemetry-collector
+    image: otel/opentelemetry-collector:0.166.0@sha256:5dfb40297a8da893e4e9b6b98d3ddbdd9082f73611170d6381e355e08b235334
     networks:
       - ollama-network
     command: ["--config=/etc/otel-collector-config.yaml"]
