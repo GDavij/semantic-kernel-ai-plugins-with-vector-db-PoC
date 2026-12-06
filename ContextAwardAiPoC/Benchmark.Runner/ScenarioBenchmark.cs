@@ -4,6 +4,7 @@ using Core.Rag.Domain;
 using Core.Rag.Maf;
 using Core.Rag.Maf.Scenarios;
 using Core.Rag.Workflows;
+using ModelContextProtocol.Client;
 
 namespace Benchmark.Runner;
 
@@ -25,7 +26,8 @@ public static class ScenarioBenchmark
             await StepAsync("approval-durable", ApprovalAsync),
             await StepAsync("ingest-chaos", ChaosAsync),
             await StepAsync("ambiguity-loop", AmbiguityAsync),
-            await StepAsync("agent-panel", PanelAsync)
+            await StepAsync("agent-panel", PanelAsync),
+            await StepAsync("mcp-tool", McpAsync)
         };
         return reports;
     }
@@ -211,6 +213,29 @@ public static class ScenarioBenchmark
         {
             directory.Delete(recursive: true);
         }
+    }
+
+    private static async Task<Dictionary<string, string>> McpAsync()
+    {
+        var (store, embedder, dataset) = await SeedAsync();
+        var query = dataset.Queries[0];
+        await using var session = await McpRetrievalSession.StartAsync(new ScopedRetrievalWorkflow(store, embedder), query.Filter, topK: 5, CancellationToken.None);
+        var tools = await session.Client.ListToolsAsync();
+        var started = Stopwatch.GetTimestamp();
+
+        // The client asks for another tenant; the server must ignore the argument and answer for the session tenant only.
+        var result = await session.Client.CallToolAsync(
+            "search_knowledge", new Dictionary<string, object?> { ["query"] = query.Text, ["tenantId"] = "tenant-1" });
+        var text = string.Join(' ', result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(c => c.Text));
+        var foreign = text.Contains("tenant-1", StringComparison.Ordinal);
+        return new Dictionary<string, string>
+        {
+            ["transport"] = "in-memory pipes",
+            ["tools"] = string.Join('+', tools.Select(t => t.Name)),
+            ["call_ms"] = Stopwatch.GetElapsedTime(started).TotalMilliseconds.ToString("F1"),
+            ["foreign_tenant_chunks"] = foreign ? "1+" : "0",
+            ["passed"] = (tools.Count == 1 && result.IsError != true && !foreign && text.Contains("tenant-0", StringComparison.Ordinal)).ToString().ToLowerInvariant()
+        };
     }
 
     private static async Task<Dictionary<string, string>> PanelAsync()

@@ -172,4 +172,29 @@ public sealed class FederatedRetrievalWorkflowTests
         Assert.Equal(["offline"], result.FailedStores);
         Assert.NotEmpty(result.Ranked);
     }
+
+    [Fact]
+    public async Task Run_ShouldEmitStoreAndMergeSpansWithTags_WhenFederatedQueryRuns()
+    {
+        // Arrange
+        var (stores, embedder, dataset) = await SeedPartitionedAsync();
+        using var spans = new SpanCollector();
+
+        // Act
+        await new FederatedRetrievalWorkflow(AsStores(stores), embedder).RunAsync(Harness.Request(dataset.Queries[0]), Harness.Token());
+
+        // Assert: one branch span per store with its tags, the RRF merge span, and the framework's own spans.
+        var branches = spans.Named("federated.store");
+        Assert.Equal(["alpha", "beta", "gamma"], branches.Select(s => s.GetTagItem("store")?.ToString() ?? string.Empty).OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        Assert.All(branches, s =>
+        {
+            Assert.NotNull(s.GetTagItem("hits"));
+            Assert.Equal(0, Convert.ToInt32(s.GetTagItem("leaked")));
+        });
+        var merge = Assert.Single(spans.Named("federated.merge"));
+        Assert.Equal("rrf", merge.GetTagItem("method"));
+        Assert.Equal(60, Convert.ToInt32(merge.GetTagItem("k")));
+        Assert.Contains(spans.Spans, s => s.OperationName.StartsWith("executor.process", StringComparison.Ordinal) && s.DisplayName.Contains("federated-merge", StringComparison.Ordinal));
+        Assert.Contains(spans.Spans, s => s.OperationName.StartsWith("edge_group.process", StringComparison.Ordinal));
+    }
 }

@@ -156,4 +156,26 @@ public sealed class AmbiguityLoopWorkflowTests : IDisposable
         // Assert
         Assert.Equal(200, log.Receipts.Count);
     }
+
+    [Fact]
+    public async Task Run_ShouldEmitDetectedResolvedAndRoundsSpansWithTags_WhenLoopConverges()
+    {
+        // Arrange
+        var (store, embedder, dataset) = await Harness.SeedAsync(tenants: 1, documentsPerTopic: 4);
+        var workflow = new AmbiguityLoopWorkflow(store, embedder, NewResolution(new SequentialIds("e")), _directory);
+        using var spans = new SpanCollector();
+
+        // Act
+        await workflow.RunAsync(Harness.Request(dataset.Queries[0]), KeepFirst, Harness.Token());
+
+        // Assert
+        var detected = Assert.Single(spans.Named("ambiguity.detected"));
+        Assert.Equal(ProposalIdentity.For(dataset.Queries[0].Text), detected.GetTagItem("subject"));
+        Assert.True(Convert.ToInt32(detected.GetTagItem("candidates")) > 1);
+        var resolved = Assert.Single(spans.Named("ambiguity.resolved"));
+        Assert.Equal("alice", resolved.GetTagItem("resolved_by"));
+        Assert.Equal("none", resolved.GetTagItem("corrects"));
+        Assert.Contains(spans.Named("ambiguity.rounds"), s => Convert.ToInt32(s.GetTagItem("rounds")) == 1);
+        Assert.NotEmpty(spans.Named("checkpoint.saved"));
+    }
 }

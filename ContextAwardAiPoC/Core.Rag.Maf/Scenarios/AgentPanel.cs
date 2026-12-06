@@ -163,6 +163,8 @@ public sealed record AgentPanelResult(
 public sealed class AgentPanelWorkflow(
     IReadOnlyDictionary<string, ScriptedChatClient> models, PanelTools tools, int? autonomousTurnLimit = null)
 {
+    // The handoff builder returns a workflow without OpenTelemetry hooks, so the agents themselves are instrumented
+    // (spans "invoke_agent <name>" on the shared Rag.Workflows source).
     private AIAgent Agent(string name, string instructions, IReadOnlyList<AITool>? agentTools = null) =>
         new ChatClientAgent(models[name], new ChatClientAgentOptions
         {
@@ -170,7 +172,7 @@ public sealed class AgentPanelWorkflow(
             Name = name,
             Description = $"{name}: {instructions}",
             ChatOptions = new ChatOptions { Instructions = instructions, Tools = agentTools is null ? null : [.. agentTools] }
-        });
+        }).AsBuilder().UseOpenTelemetry(sourceName: RagTelemetry.SourceName).Build();
 
     public Workflow Build()
     {

@@ -98,4 +98,21 @@ public sealed class McpRetrievalTests
         Assert.Equal("Found it.", response.Text);
         Assert.Equal(2, model.Calls);
     }
+
+    [Fact]
+    public async Task CallTool_ShouldEmitSpanWithToolAndTenantTags_WhenSearchRuns()
+    {
+        // Arrange
+        var (session, query) = await StartAsync();
+        await using var _ = session;
+        using var spans = new SpanCollector();
+
+        // Act
+        await session.Client.CallToolAsync("search_knowledge", new Dictionary<string, object?> { ["query"] = query.Text }, cancellationToken: Harness.Token());
+
+        // Assert
+        var span = Assert.Single(spans.Named("mcp.tool.call"));
+        Assert.Equal("search_knowledge", span.GetTagItem("tool"));
+        Assert.Equal(query.Filter.TenantId, span.GetTagItem("tenant"));
+    }
 }

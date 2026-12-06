@@ -14,5 +14,5 @@ Checked on 2026-12-06 against the vendor's licensing page (https://redis.io/lega
 - Alternative considered: `valkey/valkey-bundle` (BSD-3-Clause, valkey-search). It is a different engine and would need its own adapter validation, so it is not part of this comparison.
 
 ## Limits
-- Image layers were not vulnerability-scanned (no scanner on the host); the CI image scan ticket covers this. The tag is pinned, the digest is not.
+- Image layers were not vulnerability-scanned (no scanner on the host); the CI image scan ticket covers this. The image is pinned by tag and by digest (`redis:8.8.5@sha256:fa50141efeffa53830c4fa892dbc1569c1eab16810b1787b736daf7f65238440`, the multi-arch index digest, resolved on 2026-12-06) in the compose file, the CI service container and the Testcontainers fixture.
 - `report.md` still holds the original reference run with Redis Stack 7.4; `report-redis8.md` is a single-store re-run, not a full four-store re-run.

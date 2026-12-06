@@ -202,7 +202,7 @@ flowchart LR
   H --> RV
 ```
 
-Stable handoff orchestration with a scripted offline `IChatClient` (`ScriptedChatClient`), so no model is involved and no model quality is measured. `search_knowledge` is fixed to the session's tenant; arguments such as `tenantId` sent by the "model" are ignored. `publish_proposal` is wrapped in `ApprovalRequiredAIFunction`: a denial never executes it. `WithAutonomousMode(turnLimit)` bounds an agent that never hands off. Spans: framework `executor.process`, plus `agent.handoff` (`from`, `to`) and `tool.call` (`tool`, `approved`).
+Stable handoff orchestration with a scripted offline `IChatClient` (`ScriptedChatClient`), so no model is involved and no model quality is measured. `search_knowledge` is fixed to the session's tenant; arguments such as `tenantId` sent by the "model" are ignored. `publish_proposal` is wrapped in `ApprovalRequiredAIFunction`: a denial never executes it. `WithAutonomousMode(turnLimit)` bounds an agent that never hands off. Spans: `agent.handoff` (`from`, `to`), `tool.call` (`tool`, `approved`), and per agent `invoke_agent <name>` / `execute_tool <tool>` from the agent instrumentation (the handoff builder returns a workflow with no OpenTelemetry hook, so `executor.process` spans are not emitted for this scenario).
 
 ### C6 - Retrieval as an MCP tool
 
@@ -222,7 +222,7 @@ dotnet test ContextAwardAiPoC/Core.Rag.Maf.Tests            # all scenarios, off
 cd ContextAwardAiPoC && BENCH_OUTPUT=out dotnet run -c Release --project Benchmark.Runner -- ""   # scenario steps only (no stores)
 ```
 
-With store names (`pgvector,qdrant,...`) the `federated` step uses the adapters that started; set `BENCH_SCENARIOS=false` to skip the scenario steps. Steps: `federated`, `approval-durable` (pause-to-resume time), `ingest-chaos` (injected failures, attempts, compensations, orphan chunks), `ambiguity-loop`, `agent-panel` (scripted model).
+With store names (`pgvector,qdrant,...`) the `federated` step uses the adapters that started; set `BENCH_SCENARIOS=false` to skip the scenario steps. Steps: `federated`, `approval-durable` (pause-to-resume time), `ingest-chaos` (injected failures, attempts, compensations, orphan chunks), `ambiguity-loop`, `agent-panel` (scripted model), `mcp-tool` (in-memory MCP transport; a `tenantId` argument must not widen access).
 
 ## Security pipelines
 

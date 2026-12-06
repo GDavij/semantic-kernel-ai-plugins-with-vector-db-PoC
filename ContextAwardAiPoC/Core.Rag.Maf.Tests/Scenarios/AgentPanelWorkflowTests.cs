@@ -105,4 +105,45 @@ public sealed class AgentPanelWorkflowTests
         Assert.InRange(panel.Models[PanelAgents.Triage].Calls, 1, 4);
         Assert.Empty(panel.Log.Receipts);
     }
+
+    [Fact]
+    public async Task Run_ShouldEmitHandoffAndToolSpansWithTags_WhenReviewerIsApproved()
+    {
+        // Arrange
+        var panel = await CreateAsync(q => HappyPath(q));
+        using var spans = new SpanCollector();
+
+        // Act
+        await panel.Workflow.RunAsync("Summarize the policy.", _ => true, Harness.Token());
+
+        // Assert
+        var handoffs = spans.Named("agent.handoff").Select(s => $"{s.GetTagItem("from")}->{s.GetTagItem("to")}").ToArray();
+        Assert.Equal(
+            [$"{PanelAgents.Triage}->{PanelAgents.Retrieval}", $"{PanelAgents.Retrieval}->{PanelAgents.Writer}", $"{PanelAgents.Writer}->{PanelAgents.Reviewer}"],
+            handoffs);
+        var tools = spans.Named("tool.call").ToDictionary(s => s.GetTagItem("tool")!.ToString()!, s => s.GetTagItem("approved")?.ToString());
+        Assert.Equal("not-required", tools["search_knowledge"]);
+        Assert.Equal("True", tools["publish_proposal"]);
+        foreach (var agent in PanelAgents.All)
+        {
+            Assert.Contains(spans.Spans, s => s.DisplayName.StartsWith($"invoke_agent {agent}", StringComparison.Ordinal));
+        }
+
+        Assert.Contains(spans.Spans, s => s.DisplayName == "execute_tool publish_proposal");
+    }
+
+    [Fact]
+    public async Task Run_ShouldNotEmitPublishToolSpan_WhenApprovalIsDenied()
+    {
+        // Arrange
+        var panel = await CreateAsync(q => HappyPath(q));
+        using var spans = new SpanCollector();
+
+        // Act
+        await panel.Workflow.RunAsync("Summarize the policy.", _ => false, Harness.Token());
+
+        // Assert
+        Assert.DoesNotContain(spans.Named("tool.call"), s => s.GetTagItem("tool")?.ToString() == "publish_proposal");
+        Assert.DoesNotContain(spans.Spans, s => s.DisplayName == "execute_tool publish_proposal");
+    }
 }

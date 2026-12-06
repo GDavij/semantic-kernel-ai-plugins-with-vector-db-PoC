@@ -141,7 +141,7 @@ public sealed class WeaviateFixture : IAsyncLifetime, IStoreFixture
 /// <summary>Redis 8 official image: the Query Engine (vector search) is part of core, replacing redis-stack-server.</summary>
 public sealed class RedisFixture : IAsyncLifetime, IStoreFixture
 {
-    private readonly RedisContainer _container = new RedisBuilder("redis:8.8.5")
+    private readonly RedisContainer _container = new RedisBuilder("redis:8.8.5@sha256:fa50141efeffa53830c4fa892dbc1569c1eab16810b1787b736daf7f65238440")
         .WithWaitStrategy(Wait.ForUnixContainer().UntilExternalTcpPortIsAvailable(6379))
         .Build();
     private ConnectionMultiplexer? _mux;

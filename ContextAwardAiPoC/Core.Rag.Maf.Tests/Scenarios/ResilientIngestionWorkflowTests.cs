@@ -142,4 +142,27 @@ public sealed class ResilientIngestionWorkflowTests
         Assert.Empty(await ActiveAsync(store, embedder, "tenant-0"));
         Assert.All(await ActiveAsync(store, embedder, "tenant-1"), r => Assert.Equal("tenant-1", r.Chunk.TenantId));
     }
+
+    [Fact]
+    public async Task Run_ShouldEmitStepRetryAndCompensateSpansWithTags_WhenEmbeddingFailsPermanently()
+    {
+        // Arrange
+        var store = new InMemoryKnowledgeStore();
+        var embedder = new DeterministicEmbedder();
+        using var spans = new SpanCollector();
+
+        // Act
+        await Create(store, new FlakyEmbeddingService(embedder, failFirstCalls: 1000), new DocumentVersionLedger()).RunAsync(Original, Harness.Token());
+
+        // Assert
+        var steps = spans.Named("ingest.step").Select(s => s.GetTagItem("step")?.ToString() ?? string.Empty).ToArray();
+        Assert.Contains("chunk", steps);
+        Assert.Contains("embed", steps);
+        Assert.DoesNotContain("upsert", steps);
+        Assert.Equal([1, 2], spans.Named("ingest.retry").Select(s => Convert.ToInt32(s.GetTagItem("attempt"))).OrderBy(a => a).ToArray());
+        var compensate = Assert.Single(spans.Named("ingest.compensate"));
+        Assert.Equal("embed", compensate.GetTagItem("reason"));
+        Assert.Equal(1, Convert.ToInt32(compensate.GetTagItem("version")));
+        Assert.Contains(spans.Spans, s => s.OperationName.StartsWith("executor.process", StringComparison.Ordinal) && s.DisplayName.Contains("ingest-compensate", StringComparison.Ordinal));
+    }
 }
